@@ -1,0 +1,69 @@
+{
+  "evidence_type": "engineering_integrity_gate",
+  "publishable_benchmark_score": false,
+  "framework": {
+    "name": "gbench",
+    "release": "v0.5.0",
+    "version": "0.5.0",
+    "commit": "c44210a87c0737d5c5dd87152d2277f48725f201",
+    "wheel_sha256": "be0fbd02d65ce9555ea6a167fcdba9825e6c96819f90f85825c44e7d111fb859",
+    "python": "3.12.13"
+  },
+  "task": {
+    "suite": "gsm8k",
+    "upstream_task": "gsm8k_cot",
+    "upstream_revision": "d6de81643928d653435c431bae19945d41d32520",
+    "split": "test",
+    "few_shot": 8,
+    "limit": 10,
+    "effective_samples": 10
+  },
+  "dataset": {
+    "name": "openai/gsm8k",
+    "config": "main",
+    "revision": "740312add88f781978c0658806c59bc2815b9866",
+    "test_rows": 1319
+  },
+  "generation": {
+    "do_sample": false,
+    "temperature": 0.0,
+    "seed": 1234,
+    "official_max_tokens": 256,
+    "stop": ["Q:", "</s>", "<|im_end|>"],
+    "attempt_count": 1,
+    "concurrency": 1,
+    "thinking": false,
+    "quantization": "NF4 4-bit"
+  },
+  "sample_only_metrics": {
+    "strict_correct": 1,
+    "strict_accuracy": 0.1,
+    "flexible_correct": 3,
+    "flexible_accuracy": 0.3,
+    "model_failed": 9,
+    "official_cap_hits": 3
+  },
+  "integrity": {
+    "status": "passed",
+    "engineering_failures": 0,
+    "harness_errors": 0,
+    "evidence_items": 10,
+    "aligned_items": 10,
+    "complete_model_inputs": 10,
+    "request_protocol_aligned": 10,
+    "response_hash_aligned": 10,
+    "unique_sample_keys": 10,
+    "strict_metric_recomputed_percent": 10.0
+  },
+  "identity": {
+    "easytune_subject_id": "f9bf9c4ba0a8f90b361ab945823dd00b02cfc45ef8f8476dc608f4d3b99bf32b",
+    "easytune_scaffold_id": "46479c45068a4bd13bf99f217870ce13f5cc865387bb438fecd32564598052b2",
+    "gbench_subject_id": "sb_d940e5f0",
+    "gbench_scaffold_id": "sc_021dca93"
+  },
+  "runtime": {
+    "elapsed_seconds": 77.06,
+    "leaderboard_comparable": false,
+    "leaderboard_comparable_reason": "--eval-limit subset (10 of 1,319 problems)"
+  }
+}

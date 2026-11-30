@@ -176,6 +176,147 @@ GET /api/benchmarks/runs/{run_id}/items/{item_id}/evidence
 
 官方 GSM8K test badcase 是 analysis-only，平台拒绝将其直接用于数据合成或 QLoRA。后续优化需要单独配置 Discovery/Dev 数据。
 
+## gBench GSM8K Academic Static Eval
+
+该接入只复用 Google DeepMind gBench 的 Academic Static Eval，并把它作为与 lm-eval 独立的 Scaffold。当前支持内置 `gsm8k` suite 的 Gate 和 Full；不支持 Golden Set、Function Calling、Tool-use、Agentic Quality、多模态、Docker suite、serving/throughput/stress 或任意 suite 自动适配。已完成 10 题 Gate 和 1,319 题 Full：Full strict `434/1319 = 32.9037%`，flexible `733/1319 = 55.5724%`，Harness Error 与工程失败均为 `0`。
+
+固定身份：
+
+```text
+gBench release: v0.5.0
+gBench commit: c44210a87c0737d5c5dd87152d2277f48725f201
+GitHub Release wheel: gbench-0.5.0-py3-none-any.whl
+Wheel SHA256: be0fbd02d65ce9555ea6a167fcdba9825e6c96819f90f85825c44e7d111fb859
+Suite: gsm8k
+Dataset: openai/gsm8k / main / test
+Dataset revision: 740312add88f781978c0658806c59bc2815b9866
+Scorer protocol: lm-evaluation-harness@d6de81643928d653435c431bae19945d41d32520 / gsm8k_cot v3
+```
+
+不要使用裸 `pip install gbench`：PyPI 当前默认版本可能是 `0.5.0.post1`，而 PyPI `0.5.0` wheel 与 GitHub Release wheel 也不是同一个字节制品。运行环境以 manifest 中的 GitHub URL 和上述 SHA256 为准。
+
+### 冻结 WSL Python 3.12 环境
+
+在 WSL 中创建独立环境并安装 GitHub Release wheel。remote endpoint 的 tokenizer 加载还需要显式安装 `transformers`；它不是 gBench 基础包自动提供的 serving stack。
+
+```bash
+mkdir -p ~/.virtualenvs ~/.cache/easytune/gbench
+python3.12 -m venv ~/.virtualenvs/easytune-gbench
+source ~/.virtualenvs/easytune-gbench/bin/activate
+python -m pip install --upgrade pip
+curl -fL \
+  https://github.com/google-deepmind/gbench/releases/download/v0.5.0/gbench-0.5.0-py3-none-any.whl \
+  -o ~/.cache/easytune/gbench/gbench-0.5.0-py3-none-any.whl
+echo "be0fbd02d65ce9555ea6a167fcdba9825e6c96819f90f85825c44e7d111fb859  $HOME/.cache/easytune/gbench/gbench-0.5.0-py3-none-any.whl" | sha256sum -c -
+python -m pip install ~/.cache/easytune/gbench/gbench-0.5.0-py3-none-any.whl transformers==5.9.0
+```
+
+从仓库根目录调用冻结脚本。它必须由该 WSL venv 的 Python 执行，会校验 Python 3.12、installed gBench version、manifest commit 和 wheel cache SHA256，然后以 `pip freeze --all` 覆盖完整依赖锁，并回填 manifest 的 Python、平台、lock hash 与验证信息：
+
+```bash
+~/.virtualenvs/easytune-gbench/bin/python \
+  easytune/backend/scripts/freeze_gbench_environment.py \
+  --wheel-cache-path ~/.cache/easytune/gbench/gbench-0.5.0-py3-none-any.whl
+```
+
+若同时保留了官方源码 checkout，可追加 `--source-checkout /path/to/gbench`，脚本会要求 `git rev-parse HEAD` 等于固定 commit。冻结文件位于 `backend/configs/gbench/`。提交 lock 前应检查其中没有本机凭据或私有 index URL。
+
+验证 CLI 与 suite：
+
+```bash
+~/.virtualenvs/easytune-gbench/bin/gbench --version
+~/.virtualenvs/easytune-gbench/bin/gbench --list evals
+~/.virtualenvs/easytune-gbench/bin/gbench --eval-provenance
+```
+
+### 启动 8013 gBench Worker
+
+先启动 8011 Qwen OpenAI-compatible Worker。gBench runner 当前冻结的 endpoint 是 `http://127.0.0.1:8011/v1`，tokenizer 是 `/mnt/d/interview/local-llm-validation/models/qwen3.5-2b-bf16`；若部署路径不同，必须先更新并重新验证 runner/worker 的共同冻结配置，不能只在命令行临时替换。
+
+从 Windows PowerShell 启动受限 Worker：
+
+```powershell
+wsl.exe -d Ubuntu -- /home/<WSL_USER>/.virtualenvs/easytune-gbench/bin/python `
+  /mnt/<DRIVE>/<REPO_PATH>/easytune/backend/app/workers/gbench_wsl_worker.py `
+  --gbench-cli /home/<WSL_USER>/.virtualenvs/easytune-gbench/bin/gbench `
+  --allowed-output-root /mnt/<DRIVE>/<REPO_PATH>/easytune/backend/app/storage/reports/gbench `
+  --host 0.0.0.0 --port 8013
+```
+
+若 WSL home 不是 runner 默认值，还需在启动 Windows 后端前设置：
+
+```powershell
+$env:EASYTUNE_GBENCH_HOME = "/home/<WSL_USER>"
+$env:EASYTUNE_GBENCH_WORKER_URL = "http://127.0.0.1:8013"
+```
+
+Worker 只接受固定的 GSM8K 8-shot Gate/Full argv，并限制输出目录；它不是通用 shell 执行器。
+
+### Gate / Full API
+
+启动 Gate：
+
+```http
+POST /api/benchmarks/runs/gbench/gate
+Content-Type: application/json
+
+{
+  "name": "GSM8K gBench Gate (limit=10)",
+  "base_model": "local-qwen3.5-2b"
+}
+```
+
+Gate 固定 `eval-limit=10`、8-shot、temperature 0、seed 1234、attempt 1、concurrency 1。它是确定性分层子集，`leaderboard_comparable=false`，不能作为全量成绩。Gate 通过后才运行 Full：
+
+```http
+POST /api/benchmarks/runs/gbench/full
+Content-Type: application/json
+
+{
+  "name": "GSM8K gBench Full (1319 samples)",
+  "base_model": "local-qwen3.5-2b"
+}
+```
+
+状态、重新执行和取消：
+
+```text
+GET  /api/benchmarks/runs/{run_id}/gbench/status
+POST /api/benchmarks/runs/{run_id}/gbench/resume
+POST /api/benchmarks/runs/{run_id}/gbench/cancel
+```
+
+`gbench/resume` 仅允许对 `failed` 或 `cancelled` Run 发起新的 retry attempt。gBench v0.5.0 的该接入没有经过验证的逐请求 response cache，因此 retry 会重新执行整个 Gate/Full，并使用新的 evidence 时间边界；它不是 lm-eval Full 的缓存断点恢复。
+
+Windows Python 辅助脚本通过同一 API 创建并轮询 Run，不直接操作应用数据库：
+
+```powershell
+cd easytune/backend
+.\.venv\Scripts\python.exe .\scripts\run_gbench_gate.py --mode gate
+# 仅在 Gate 完整性检查通过后：
+.\.venv\Scripts\python.exe .\scripts\run_gbench_gate.py --mode full
+```
+
+后端启用 `EASYTUNE_API_TOKEN` 时，脚本默认读取同名环境变量，也可显式传 `--api-token`。
+
+### 证据、身份与比较边界
+
+原生运行目录包含 `metadata.json`、`summary.json`、`eval_summary.csv` 和 `eval_gsm8k_*.json`；逐题 `sample_traces` 位于 suite result JSON 中，并不存在固定的独立 `trace.json`。EasyTune 归档整个原生 timestamp 目录，再关联 8011 Worker 保存的 messages、rendered prompt、input/output token IDs、raw text 和 hash。
+
+每个 Run 保存两轴身份：
+
+- Subject：model checkpoint/revision、weights checksum、tokenizer 与 chat-template hash、NF4 quantization、OpenAI chat serving format；
+- Scaffold：gBench commit、`gsm8k_cot-v3-8shot` prompt、scorer/data revision、temperature 0、官方 256-token cap、seed 1234、attempt 1、concurrency 1 和 endpoint。
+
+现有 lm-eval GSM8K 使用 5-shot、512 generation tokens 和 `#### N` 协议；gBench 使用 8-shot CoT、非 thinking 时官方 256-token cap 和 `The answer is N.` strict filter。两者的 Scaffold 不同，分数不能直接用于声明模型提升/下降，也不能画入同一回归曲线。
+
+### 许可
+
+- gBench 主体为 Apache-2.0；分发 wheel、源码或派生物时保留官方 `LICENSE`、`NOTICE` 和其中的第三方 attribution；
+- `openai/gsm8k` 数据集为 MIT，数据由 gBench 在运行时下载，不包含在本仓库；归档或再分发数据副本时保留其 MIT copyright/permission notice；
+- gBench 的 GSM8K prompt/filter/scorer 逻辑派生自固定的 lm-evaluation-harness commit，归属信息已列入 gBench NOTICE；
+- 官方 GSM8K test 题和 badcase 在 EasyTune 中保持 analysis-only，禁止进入合成或 QLoRA 训练飞轮。
+
 ## Qwen3.5 评测飞轮
 
 当前验证配置：
