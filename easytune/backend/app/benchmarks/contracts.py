@@ -60,6 +60,26 @@ class IntegrityGateReport(BaseModel):
     engineering_failures: int = 0
 
 
+class IdentityContract(BaseModel):
+    schema_version: int = 1
+    identity: dict[str, Any] = Field(default_factory=dict)
+    covers: list[str] = Field(default_factory=list)
+    unpinned: list[str] = Field(default_factory=list)
+
+    def stable_id(self) -> str:
+        payload = {"identity": self.identity, "covers": sorted(self.covers), "unpinned": sorted(self.unpinned)}
+        canonical = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+class SubjectContract(IdentityContract):
+    pass
+
+
+class ScaffoldContract(IdentityContract):
+    pass
+
+
 class RunManifest(BaseModel):
     schema_version: int = 1
     framework: str
@@ -107,6 +127,7 @@ class NormalizedItemResult(BaseModel):
     reference: Any = None
     score: float = 0.0
     passed: bool = False
+    status: Literal["passed", "model_failed", "harness_error", "not_applicable", "withheld"] = "model_failed"
     error_type: str | None = None
     error_reason: str | None = None
     evidence: dict[str, Any] = Field(default_factory=dict)
@@ -116,6 +137,8 @@ class NormalizedRunResult(BaseModel):
     schema_version: int = 1
     spec: BenchmarkSpec
     manifest: RunManifest
+    subject: SubjectContract | None = None
+    scaffold: ScaffoldContract | None = None
     gate_report: IntegrityGateReport = Field(default_factory=IntegrityGateReport)
     metrics: dict[str, Any] = Field(default_factory=dict)
     items: list[NormalizedItemResult] = Field(default_factory=list)

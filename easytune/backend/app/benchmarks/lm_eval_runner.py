@@ -701,6 +701,7 @@ class LmEvalRunner(BenchmarkRunner):
             reference=preferred.get("target"),
             score=score,
             passed=bool(score),
+            status="passed" if score else "model_failed",
             error_type=None if score else "model_answer_error",
             error_reason=None if score else "lm-eval official exact_match failed",
             evidence={

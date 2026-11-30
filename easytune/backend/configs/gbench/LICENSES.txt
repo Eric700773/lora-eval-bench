@@ -1,0 +1,3 @@
+gBench: Apache License 2.0. Preserve upstream LICENSE and NOTICE from release v0.5.0.
+GSM8K: MIT License; dataset openai/gsm8k revision 740312add88f781978c0658806c59bc2815b9866.
+This file records provenance only; deployment must retain the complete upstream license texts.

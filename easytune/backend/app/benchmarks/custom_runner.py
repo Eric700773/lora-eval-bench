@@ -199,6 +199,7 @@ class CustomBenchmarkRunner(BenchmarkRunner):
             reference=item.expected_answer,
             score=item.score,
             passed=bool(item.is_passed),
+            status="passed" if item.is_passed else (item.status if item.status in {"model_failed", "harness_error", "not_applicable", "withheld"} else "model_failed"),
             error_type=item.error_tag,
             error_reason=item.error_reason,
             evidence=item.evidence_json
