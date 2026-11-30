@@ -9,12 +9,52 @@ export type BenchmarkMetrics = {
   by_category_clean?: Record<string, { total: number; passed: number; pass_at_1: number }>;
   variant_mode?: string;
   elapsed_seconds?: number;
-  framework_results?: Record<string, Record<string, number | string>>;
+  framework_results?: Record<string, Record<string, unknown>>;
+  native_metrics?: Record<string, unknown>;
+  native?: Record<string, unknown>;
   n_samples?: Record<string, { original: number; effective: number }>;
   versions?: Record<string, number | string>;
   n_shot?: Record<string, number>;
   task_hashes?: Record<string, string>;
   lm_eval_version?: string;
+  requested?: number;
+  completed?: number;
+  scorable?: number;
+  passed?: number;
+  model_failed?: number;
+  harness_errors?: number;
+  not_applicable?: number;
+  withheld?: number;
+};
+
+export type EvaluationIdentityCoverage = {
+  covers?: string[];
+  unpinned?: string[];
+  [key: string]: unknown;
+};
+
+export type EvaluationIdentity = Record<string, unknown>;
+
+export type BenchmarkItemStatus =
+  | "passed"
+  | "model_failed"
+  | "harness_error"
+  | "not_applicable"
+  | "withheld";
+
+export type BenchmarkRunComparison = {
+  baseline_run_id: number;
+  candidate_run_id: number;
+  comparable: boolean;
+  classification: string;
+  reasons: string[];
+  subject_match?: boolean;
+  scaffold_match?: boolean;
+  clean_pass_at_1?: { baseline: number; candidate: number; delta: number | null } | null;
+  raw_pass_at_1?: { baseline: number; candidate: number; delta: number | null } | null;
+  category_clean_deltas?: Record<string, number>;
+  paired_clean_transitions?: Record<string, number>;
+  native_metric_deltas?: Record<string, { baseline: number; candidate: number; delta: number }>;
 };
 
 export type GateCheck = {
@@ -54,6 +94,12 @@ export type BenchmarkRun = {
   } | null;
   raw_result_path: string | null;
   normalized_result_path: string | null;
+  subject_json: EvaluationIdentity | null;
+  subject_id: string | null;
+  subject_coverage_json: EvaluationIdentityCoverage | null;
+  scaffold_json: EvaluationIdentity | null;
+  scaffold_id: string | null;
+  scaffold_coverage_json: EvaluationIdentityCoverage | null;
   model_version_id: number | null;
   base_model: string;
   adapter_path: string | null;
@@ -91,6 +137,7 @@ export type NormalizedBenchmarkItem = {
   reference: unknown;
   score: number;
   passed: boolean;
+  status: BenchmarkItemStatus;
   error_type: string | null;
   error_reason: string | null;
   evidence: {
@@ -121,6 +168,18 @@ export type NormalizedBenchmarkRun = {
     runner_config: Record<string, unknown>;
   };
   manifest: Record<string, unknown>;
+  subject: {
+    schema_version: number;
+    identity: EvaluationIdentity;
+    covers: string[];
+    unpinned: string[];
+  } | null;
+  scaffold: {
+    schema_version: number;
+    identity: EvaluationIdentity;
+    covers: string[];
+    unpinned: string[];
+  } | null;
   gate_report: IntegrityGateReport;
   metrics: BenchmarkMetrics;
   items: NormalizedBenchmarkItem[];
@@ -138,6 +197,7 @@ export type BenchmarkItemRecord = {
   rollouts_json: string[];
   score: number;
   is_passed: number;
+  status?: BenchmarkItemStatus;
   error_tag: string | null;
   error_reason: string | null;
   request_json: Record<string, unknown> | null;

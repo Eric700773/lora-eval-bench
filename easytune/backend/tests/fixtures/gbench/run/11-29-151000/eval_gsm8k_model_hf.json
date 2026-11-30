@@ -1,0 +1,1 @@
+{"status":"success","total_questions":1,"accuracy":100.0,"sample_traces":[{"sample_idx":0,"sample_key":"gsm8k-0","messages":[{"role":"user","content":"Q: 1+1?\nA:"}],"question":"1+1?","response_text":"The answer is 2.","gold_answer":"2","strict_match":"2","strict_match_correct":true,"flexible_extract_correct":true,"is_correct":true,"status":"OK"}]}

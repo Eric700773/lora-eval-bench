@@ -32,7 +32,9 @@ def list_benchmark_runners() -> list[str]:
 
 
 from app.benchmarks.custom_runner import CustomBenchmarkRunner
+from app.benchmarks.gbench_runner import GBenchRunner
 from app.benchmarks.lm_eval_runner import LmEvalRunner
 
 register_benchmark_runner(CustomBenchmarkRunner())
+register_benchmark_runner(GBenchRunner())
 register_benchmark_runner(LmEvalRunner())

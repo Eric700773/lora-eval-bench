@@ -102,6 +102,12 @@ class BenchmarkRun(Base):
     progress_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     raw_result_path: Mapped[str | None] = mapped_column(Text, nullable=True)
     normalized_result_path: Mapped[str | None] = mapped_column(Text, nullable=True)
+    subject_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    subject_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    subject_coverage_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    scaffold_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    scaffold_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    scaffold_coverage_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     # 待测模型：可关联微调后的 model_version_id，也可直接填底座模型路径（如 Qwen/Qwen3.5-2B）做基线评测
     model_version_id: Mapped[int | None] = mapped_column(ForeignKey("model_versions.id"), nullable=True)
     base_model: Mapped[str] = mapped_column(Text, nullable=False)
@@ -144,6 +150,7 @@ class BenchmarkItemResult(Base):
     raw_output_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     parsed_output_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     evidence_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="model_failed")
     category: Mapped[str] = mapped_column(String(64), nullable=False, default="general")
 
     prompt: Mapped[str] = mapped_column(Text, nullable=False)

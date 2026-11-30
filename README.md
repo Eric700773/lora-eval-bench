@@ -20,7 +20,7 @@ EasyTune Eval Flywheel 是一个面向大模型评测、Benchmark 与后训练�
   → JSON / Markdown 实验报告
 ```
 
-项目已在 **RTX 4060 Laptop GPU 8GB + Python 3.12 + 本地 Qwen3.5-2B** 环境中完成无 Mock 端到端验证，通过 `lm-evaluation-harness` 官方 GSM8K Task 的 10 题完整性门禁，并完成 1,319 题 test split 全量评测。
+项目已在 **RTX 4060 Laptop GPU 8GB + Python 3.12 + 本地 Qwen3.5-2B** 环境中完成无 Mock 端到端验证，通过 `lm-evaluation-harness` 与 Google DeepMind gBench 两套独立 GSM8K 完整性门禁，并分别完成 1,319 题 test split 全量评测。
 
 ## 官方 Benchmark 接入
 
@@ -35,7 +35,19 @@ EasyTune Eval Flywheel 是一个面向大模型评测、Benchmark 与后训练�
 - Full Run 证据对齐 `1319/1319`、工程失败 `0`，框架 strict 指标与逐题重算完全一致；
 - 官方 test badcase 只允许分析，默认禁止进入训练飞轮。
 
-当前标准框架范围明确限定为 **lm-eval 的 GSM8K 生成式静态任务样板**。OpenCompass、EvalPlus、loglikelihood 和交互式 Benchmark 尚未实现。
+### gBench Academic Static Eval
+
+- 固定 Google DeepMind gBench `v0.5.0`、Git commit `c44210a87c0737d5c5dd87152d2277f48725f201` 和 GitHub Release wheel SHA256 `be0fbd02d65ce9555ea6a167fcdba9825e6c96819f90f85825c44e7d111fb859`；
+- 接入内置 `gsm8k` suite，其协议来源是 `lm-evaluation-harness` commit `d6de81643928d653435c431bae19945d41d32520` 的 `gsm8k_cot` v3；
+- Gate 固定为 test split 的确定性 10 题分层子集，Full 为 1,319 题；两者均使用 8-shot、temperature 0、seed 1234、单次 attempt 和单并发；
+- 保存 gBench 原生 timestamp 目录、逐题 `sample_traces`、Subject/Scaffold、Worker token 证据和归一化结果；
+- gBench 8-shot Scaffold 与现有 lm-eval 5-shot Scaffold 不可直接比较，不进入同一条回归曲线；
+- 当前只支持 gBench Academic Static Eval 的 GSM8K Gate/Full，不支持 Golden Set、Tool-use、Agentic、多模态、Docker suite 或 serving/stress 性能测试；
+- 已完成 gBench GSM8K Gate：10/10 evidence 对齐、Harness Error `0`、工程失败 `0`；
+- 已完成 1,319 题 Full：strict `434/1319 = 32.9037%`、flexible `733/1319 = 55.5724%`；
+- Full 请求协议、模型输入和 response hash 对齐 `1319/1319`，gBench 标记 `leaderboard_comparable=true`；
+
+当前标准框架范围明确限定为 **lm-eval GSM8K 5-shot** 和 **gBench GSM8K 8-shot** 两个独立的生成式静态 Scaffold。OpenCompass、EvalPlus、loglikelihood 和交互式 Benchmark 尚未实现。
 
 ## 核心能力
 
@@ -108,6 +120,10 @@ EasyTune Eval Flywheel 是一个面向大模型评测、Benchmark 与后训练�
 
 完整脱敏证据：
 
+- [gBench GSM8K 全量评测](docs/experiments/gbench-gsm8k-full/README.md)
+- [gBench 全量指标](docs/experiments/gbench-gsm8k-full/metrics.json)
+- [gBench GSM8K 工程门禁](docs/experiments/gbench-gsm8k-gate/README.md)
+- [gBench Gate 指标](docs/experiments/gbench-gsm8k-gate/metrics.json)
 - [lm-eval GSM8K 全量评测](docs/experiments/lm-eval-gsm8k-full/README.md)
 - [lm-eval 全量指标](docs/experiments/lm-eval-gsm8k-full/metrics.json)
 - [lm-eval GSM8K 工程门禁](docs/experiments/lm-eval-gsm8k-gate/README.md)
@@ -124,8 +140,11 @@ flowchart LR
     API --> DB[(SQLite)]
     API --> DATA[Dataset / Reports]
     API --> EVALWORKER[WSL lm-eval Worker]
+    API --> GBENCHWORKER[WSL gBench Worker]
     EVALWORKER --> HARNESS[lm-eval GSM8K Task]
+    GBENCHWORKER --> GBENCH[gBench GSM8K Suite]
     HARNESS --> WORKER[OpenAI-compatible Qwen Worker]
+    GBENCH --> WORKER
     API --> WORKER
     WORKER --> QWEN[Local Qwen3.5-2B]
     API --> SYNTH[DeepSeek API]
@@ -169,6 +188,7 @@ Backend:        http://127.0.0.1:8000
 Swagger:        http://127.0.0.1:8000/docs
 Qwen Worker:    http://127.0.0.1:8011
 lm-eval Worker: http://127.0.0.1:8012
+gBench Worker:  http://127.0.0.1:8013
 ```
 
 静态 Benchmark 核心请求：
@@ -226,6 +246,19 @@ POST /api/benchmarks/runs/{run_id}/lm-eval/resume
 ```
 
 Full 模式不传 `--limit`，强制使用 response cache；完整 token 证据按请求保存，聚合文件只保存 hash、计数与证据路径，前端通过分页和单题按需加载控制响应体大小。
+
+### gBench GSM8K Gate / Full
+
+冻结清单位于 `easytune/backend/configs/gbench/`。独立 WSL Python 3.12 环境、wheel 校验、8013 Worker 启动和 API 复现命令见 [EasyTune 部署与复现指南](easytune/README.md#gbench-gsm8k-academic-static-eval)。Windows 后端已启动时，可直接运行：
+
+```powershell
+cd easytune/backend
+.\.venv\Scripts\python.exe .\scripts\run_gbench_gate.py --mode gate
+# Gate 验证完成后才决定是否运行：
+.\.venv\Scripts\python.exe .\scripts\run_gbench_gate.py --mode full
+```
+
+脚本通过后端 API 创建 Run 并轮询 `GET /api/benchmarks/runs/{run_id}/gbench/status`；它不绕过数据库或直接启动 gBench CLI。Gate 是工程完整性子集，不是可发布的全量 GSM8K 分数。
 
 后端：
 

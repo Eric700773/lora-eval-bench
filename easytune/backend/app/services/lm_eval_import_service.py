@@ -146,6 +146,7 @@ def _to_item_record(run_id: int, item: NormalizedItemResult) -> BenchmarkItemRes
         raw_output_json=item.raw_output,
         parsed_output_json={"value": parsed, "filters": item.evidence.get("filters")},
         evidence_json=item.evidence,
+        status=item.status,
         category=item.category,
         prompt=question,
         perturbed_prompt=None,

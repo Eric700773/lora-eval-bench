@@ -61,6 +61,12 @@ def ensure_schema_columns() -> None:
             "progress_json": "JSON",
             "raw_result_path": "TEXT",
             "normalized_result_path": "TEXT",
+            "subject_json": "JSON",
+            "subject_id": "VARCHAR(64)",
+            "subject_coverage_json": "JSON",
+            "scaffold_json": "JSON",
+            "scaffold_id": "VARCHAR(64)",
+            "scaffold_coverage_json": "JSON",
         },
         "benchmark_item_results": {
             "framework_sample_id": "VARCHAR(255)",
@@ -70,6 +76,7 @@ def ensure_schema_columns() -> None:
             "raw_output_json": "JSON",
             "parsed_output_json": "JSON",
             "evidence_json": "JSON",
+            "status": "VARCHAR(32) NOT NULL DEFAULT 'model_failed'",
         },
     }
     for table_name, definitions in column_definitions.items():
@@ -82,6 +89,14 @@ def ensure_schema_columns() -> None:
         with engine.begin() as connection:
             for column_name, sql_type in missing.items():
                 connection.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {column_name} {sql_type}"))
+    if "benchmark_item_results" in table_names:
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "UPDATE benchmark_item_results SET status = 'passed' "
+                    "WHERE is_passed = 1 AND status = 'model_failed'"
+                )
+            )
 
 
 def get_db() -> Generator[Session, None, None]:

@@ -232,7 +232,7 @@ def analyze_badcases_and_synthesize(
         raise HTTPException(status_code=400, detail="Baseline BenchmarkRun must be completed first.")
     benchmark_dataset = db.get(Dataset, run.benchmark_dataset_id)
     dataset_role = (benchmark_dataset.report_json or {}).get("role") if benchmark_dataset else None
-    if run.framework == "lm_eval" and dataset_role == "official_benchmark":
+    if dataset_role == "official_benchmark":
         raise HTTPException(
             status_code=400,
             detail="Official benchmark test Gate is analysis-only and cannot enter the training flywheel. Use a separate discovery/dev dataset for synthesis.",
